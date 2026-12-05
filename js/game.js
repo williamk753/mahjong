@@ -1,5 +1,5 @@
 // Live game table: seats, dealer, record win / instant payout / draw / manual adjust, audit log, undo, finish.
-import { audit, basePoints, winDeltas, instantDeltas, manualDeltas, INSTANT_KINDS, BAO_REASONS, DEFAULT_SETTINGS, MAX_TAI, startOf } from './scoring.js';
+import { audit, basePoints, winDeltas, instantDeltas, manualDeltas, INSTANT_KINDS, BAO_REASONS, DEFAULT_SETTINGS, MAX_TAI, startOf, seatCount, seatsOf } from './scoring.js';
 import { dealerState, tableSettings, WIND_NAMES, mergeRules } from './rules.js';
 import { prefs, zh, unit, myName, setMyName, rulesDiff } from './prefs.js';
 import { openSim } from './sim.js';
@@ -21,6 +21,8 @@ const ADJUST_REASONS = [
 
 const S = () => ({ ...DEFAULT_SETTINGS, ...(v.room?.settings || {}) });
 const cap = () => S().taiCap || MAX_TAI;
+const N = () => seatCount(S());      // 4 players, or 3: a win is then paid by the 2 others
+const SEATS = () => seatsOf(S());     // the seats in play
 const u = () => esc(unit());
 const pname = (i) => esc(v.room.players[i]);
 const start = () => Number(v.room.startingScore) || 0;
@@ -91,7 +93,7 @@ function render($app) {
   const r = v.room; const s = S();
   const a = audit(v.events);
   const ds = dealerState(v.events, s);
-  const seatWind = (i) => (ds.enabled ? (i - ds.dealer + 4) % 4 : i);
+  const seatWind = (i) => (ds.enabled ? (i - ds.dealer + N()) % N() : i);
   const wins = [0, 0, 0, 0]; const lastTai = [null, null, null, null];
   v.events.forEach((e) => { if (!e.voided && e.type === 'win') { wins[e.winner]++; lastTai[e.winner] = e.tai; } });
   const rounds = v.events.filter((e) => !e.voided && (e.type === 'win' || e.type === 'draw')).length;
@@ -102,7 +104,7 @@ function render($app) {
     <section class="gamehead">
       <div class="gh-top"><div><div class="gid">${esc(gameNumber(r))}</div>
         <div class="gh-dealer">${ds.enabled ? `🀀 Dealer ${zh('庄')}: <b>${pname(ds.dealer)}</b>${ds.streak ? ` <span class="lian">${zh('连')}+${ds.streak}</span>` : ''}` : esc(r.name || '')}</div>
-        <div class="small muted">${r.location ? `${esc(r.location)} · ` : ''}${r.continuesFrom ? `<a href="#/t/${esc(r.continuesFrom)}/recap">↩ continues ${esc(r.continuesFrom)}</a> · ` : ''}Round #${rounds + 1}${ds.enabled ? ` · ${WIND_NAMES[ds.round]} round ${zh(WIND_ZH[ds.round] + '风')}` : ''}${ds.streak ? ` (${zh('连庄')} ×${ds.streak})` : ''}</div></div>
+        <div class="small muted">${N() === 3 ? '3-player game · ' : ''}${r.location ? `${esc(r.location)} · ` : ''}${r.continuesFrom ? `<a href="#/t/${esc(r.continuesFrom)}/recap">↩ continues ${esc(r.continuesFrom)}</a> · ` : ''}Round #${rounds + 1}${ds.enabled ? ` · ${WIND_NAMES[ds.round]} round ${zh(WIND_ZH[ds.round] + '风')}` : ''}${ds.streak ? ` (${zh('连庄')} ×${ds.streak})` : ''}</div></div>
         <div class="gh-side"><span class="status ${esc(r.status || 'active')}">${esc(r.status || 'active')}</span>
           <div class="balance ${a.balanced ? 'ok' : 'bad'}">${a.balanced ? '✓ Balanced' : '✗ Unbalanced'} (${a.total})</div></div></div>
       <div class="gh-share"><span class="small muted">Code</span> <span class="code">${esc(r.code)}</span><button class="btn sm" data-act="share">🔗 Share</button><button class="btn sm" data-act="qr">📱 QR</button>
@@ -112,7 +114,7 @@ function render($app) {
     ${ctl ? pendingCard() : ''}
     ${!ro && !host ? playerPanel() : ''}
     ${ro ? `<div class="banner">${r.status === 'completed' ? '🏁 This game is finished.' : '⛔ This game was ended.'} <a href="#/t/${esc(r.code)}/recap">View recap →</a>${app.admin ? ' · 👑 as admin you can still edit its rounds' : ''}</div>` : ''}
-    <div class="seats">${[0, 1, 2, 3].map((i) => { const w = seatWind(i); const dealer = ds.enabled && ds.dealer === i; return `
+    <div class="seats ${N() === 3 ? 'three' : ''}">${SEATS().map((i) => { const w = seatWind(i); const dealer = ds.enabled && ds.dealer === i; return `
       <div class="seat ${dealer ? 'dealer' : ''}">
         <div class="seat-top"><span class="wind-badge">${WIND_ZH[w]}</span><span class="seat-wind">${WIND_EN[w].toUpperCase()}</span>${dealer ? `<span class="dtag">${zh('庄')}${ds.streak ? '+' + ds.streak : ''} Dealer</span>` : ''}</div>
         <div class="seat-name">${avatar(r.players[i], 'sm')}<span><b>${pname(i)}</b>${r.handles?.[i] ? `<small>“${esc(r.handles[i])}”</small>` : ''}</span></div>
@@ -193,7 +195,7 @@ async function onClick(e, $app) {
   if (act === 'iclaim') return playerInstant();
   if (act === 'start') {
     const seated = v.members.filter((m) => Number.isInteger(m.seat) && m.seat >= 0).length;
-    if (seated < 4 && !await confirmBox({ title: 'Start the game now?', text: `${seated} of 4 players have joined on their phones. Players can still join after the start with the code.`, ok: '▶ Start' })) return;
+    if (seated < N() && !await confirmBox({ title: 'Start the game now?', text: `${seated} of ${N()} players have joined on their phones. Players can still join after the start with the code.`, ok: '▶ Start' })) return;
     await app.store.updateRoom(v.room.code, { status: 'active', startedAt: Date.now() }); return toast('Game started — good luck!');
   }
   if (act === 'lobby') { await app.store.updateRoom(v.room.code, { status: 'lobby' }); return; }
@@ -239,7 +241,7 @@ async function onClick(e, $app) {
     setCurrentGame(''); invalidate(); toast('Game ended'); location.hash = '#/'; return;
   }
   if (act === 'applyRules') {
-    const set = ruleSet(S().ruleSetId || 'default'); const next = { ...tableSettings(set.rules), ruleSetId: set.id, ruleSetName: set.name, ...(S().resume ? { resume: S().resume } : {}) };
+    const set = ruleSet(S().ruleSetId || 'default'); const next = { ...tableSettings(set.rules), ruleSetId: set.id, ruleSetName: set.name, ...(S().resume ? { resume: S().resume } : {}), ...(S().playerCount ? { playerCount: S().playerCount } : {}) };
     await app.store.updateRoomSettings(v.room.code, next); v.room.settings = next; toast('Game now uses your house rules'); return render($app);
   }
 }
@@ -251,7 +253,7 @@ async function save(ev, msg) {
 
 function seatPicker(name, value, { exclude = [], note = () => '' } = {}) {
   const ds = dealerState(v.events, S());
-  return `<div class="seatpick">${[0, 1, 2, 3].map((i) => { const w = ds.enabled ? (i - ds.dealer + 4) % 4 : i; return `
+  return `<div class="seatpick">${SEATS().map((i) => { const w = ds.enabled ? (i - ds.dealer + N()) % N() : i; return `
     <button type="button" data-${name}="${i}" class="${value === i ? 'on' : ''}" ${exclude.includes(i) ? 'disabled' : ''}>
       <span class="wind-badge">${WIND_ZH[w]}</span><span><b>${pname(i)}</b>${ds.enabled && ds.dealer === i ? ` <span class="dtag">${zh('庄')}</span>` : ''}<small>${WIND_EN[w]} · 🌸#${w + 1}${note(i)}</small></span></button>`; }).join('')}</div>`;
 }
@@ -272,7 +274,7 @@ function winSheet(editEv = null) {
   const ds = dealerState(v.events.filter((e) => !editEv || e.createdAt < editEv.createdAt), s);
   const ctx = () => {
     if (f.winner == null) return { selfDraw: f.method === 'self' };
-    const w = ds.enabled ? (f.winner - ds.dealer + 4) % 4 : f.winner;
+    const w = ds.enabled ? (f.winner - ds.dealer + N()) % N() : f.winner;
     return { selfDraw: f.method === 'self' || (f.method === 'bao' && f.baoSelf), seatNo: w + 1, seatWind: WIND_EN[w], roundWind: WIND_NAMES[ds.round], sameWind: ds.enabled && w === ds.round };
   };
   const build = () => {
@@ -287,7 +289,7 @@ function winSheet(editEv = null) {
       if (f.baoBy == null) return { error: 'Select the responsible player', res };
       Object.assign(ev, { selfDraw: f.baoSelf, shooter: f.baoSelf ? null : f.baoBy, baoBy: f.baoBy, baoReason: f.reason, baoMultiplier: s.baoMultiplier });
     }
-    try { ev.deltas = winDeltas(ev); } catch (err) { return { error: err.message, res }; }
+    try { ev.deltas = winDeltas({ ...ev, n: N() }); } catch (err) { return { error: err.message, res }; }
     return { ev, res };
   };
   const top = () => `
@@ -368,11 +370,11 @@ function instantSheet() {
     <div class="mstep"><div class="mstep-h">Select receiver ${zh('收取筹码者')}</div>${seatPicker('p', f.player)}</div>
     <div class="mstep"><div class="mstep-h">Payout category ${zh('项目类别')}</div>
       <div class="ilist">${Object.entries(INSTANT_KINDS).map(([k, x]) => { const n = s[k] ?? DEFAULT_SETTINGS[k]; return `
-        <button type="button" data-k="${k}" class="${f.kind === k ? 'on' : ''}"><span>${x.icon} <b>${esc(x.label)}</b> ${zh(x.zh)}<br><small>Each of the 3 opponents pays ${n}. Receiver gains ${n * 3}.</small></span><small class="amt">+${n * 3}</small></button>`; }).join('')}</div></div>
+        <button type="button" data-k="${k}" class="${f.kind === k ? 'on' : ''}"><span>${x.icon} <b>${esc(x.label)}</b> ${zh(x.zh)}<br><small>Each of the ${N() - 1} opponents pays ${n}. Receiver gains ${n * (N() - 1)}.</small></span><small class="amt">+${n * (N() - 1)}</small></button>`; }).join('')}</div></div>
     ${INSTANT_KINDS[f.kind].fromDeal ? `<label class="check"><input type="checkbox" data-fromdeal ${f.fromDeal ? 'checked' : ''}/> Held from the deal (first 13 tiles) — pays double</label>` : ''}
     ${f.player != null ? preview(instantDeltas({ player: f.player, kind: f.kind, fromDeal: f.fromDeal }, s)) : ''}
     <label class="field"><span>Notes (optional)</span><input type="text" data-notes maxlength="100" value="${esc(f.notes)}" /></label>`;
-  const foot = () => `<button class="btn primary block big" data-ok ${f.player == null ? 'disabled' : ''}>✓ Confirm payout (+${amt() * 3} ${u()})</button>`;
+  const foot = () => `<button class="btn primary block big" data-ok ${f.player == null ? 'disabled' : ''}>✓ Confirm payout (+${amt() * (N() - 1)} ${u()})</button>`;
   sheet({
     title: `⚡ Immediate payout ${zh('即时 / 杠花')}`, sub: 'Independent transaction · paid right away', body: body(), footer: foot(),
     onMount(api) {
@@ -398,7 +400,7 @@ function adjustSheet() {
   const body = () => `
     <div class="balance ${total() === 0 ? 'ok' : 'bad'} blockbal">${total() === 0 ? '✓ Balanced (net sum = 0)' : `✗ Net sum = ${sign(total())} — must be 0`}</div>
     <div class="row-between"><span class="small muted">Quick tools</span><button type="button" class="btn sm" data-resetall>Reset all to starting score (${startNote()})</button></div>
-    ${[0, 1, 2, 3].map((i) => `<div class="adjrow">
+    ${SEATS().map((i) => `<div class="adjrow">
       <div class="row-between"><span>${avatar(v.room.players[i], 'sm')} <b>${pname(i)}</b><br><small class="muted">Current ${startAt(i) + a.balances[i]} → ${startAt(i) + a.balances[i] + f.d[i]}</small></span>
         <input type="number" class="adjval" data-i="${i}" value="${f.d[i]}" step="1" aria-label="Adjustment for ${pname(i)}" /></div>
       <div class="adjbtns">${[-10, -5, -2, 2, 5, 10].map((n) => `<button type="button" data-i="${i}" data-n="${n}" class="${n < 0 ? 'neg' : 'pos'}">${sign(n)}</button>`).join('')}</div></div>`).join('')}
@@ -464,7 +466,7 @@ const simulateOnly = () => {
 
 const seatOwner = (i) => v.members.find((m) => m.seat === i);
 const ROUND = () => dealerState(v.events, S());
-const seatWindOf = (i) => { const ds = ROUND(); return ds.enabled ? (i - ds.dealer + 4) % 4 : i; };
+const seatWindOf = (i) => { const ds = ROUND(); return ds.enabled ? (i - ds.dealer + N()) % N() : i; };
 const nameOfUid = (uid) => v.members.find((m) => (m.uid || m.id) === uid)?.name || (uid === v.room.hostUid ? v.room.hostName : '') || 'Someone';
 
 function roomChanged(old, n) {
@@ -532,7 +534,7 @@ function pendingCard() {
 
 function seatChooser(title) {
   return `<section class="card"><h2>${title}</h2><p class="small muted">So the app knows which seat is yours. Your name is used in notifications.</p>
-    <div class="seatpick">${[0, 1, 2, 3].map((i) => { const o = seatOwner(i); const mine = mySeat() === i; const taken = o && !mine; return `
+    <div class="seatpick">${SEATS().map((i) => { const o = seatOwner(i); const mine = mySeat() === i; const taken = o && !mine; return `
       <button type="button" data-seatme="${i}" class="${mine ? 'on' : ''}" ${taken ? 'disabled' : ''}><span class="wind-badge">${WIND_ZH[seatWindOf(i)]}</span><span><b>${pname(i)}</b><small>${mine ? '✓ This is you' : taken ? 'taken by another phone' : 'tap if this is you'}</small></span></button>`; }).join('')}</div>
     <button type="button" class="linkbtn" data-seatme="-1">I'm just watching</button></section>`;
 }
@@ -563,7 +565,7 @@ async function pickSeat(i) {
 /* ----- Kahoot-style lobby ----- */
 function renderLobby($app) {
   const r = v.room; const host = isHost();
-  const seated = [0, 1, 2, 3].filter((i) => seatOwner(i)).length;
+  const seated = SEATS().filter((i) => seatOwner(i)).length;
   const watchers = v.members.filter((m) => !(Number.isInteger(m.seat) && m.seat >= 0));
   $app.innerHTML = `
     <section class="lobby">
@@ -574,7 +576,7 @@ function renderLobby($app) {
         <div class="hero-btns"><button class="btn gold sm" data-act="share">🔗 Share link</button></div>` : `<h2>Waiting for ${esc(r.hostName || 'the host')} to start…</h2><div class="dots"><span></span><span></span><span></span></div>`}
     </section>
     <section class="card"><div class="row-between"><h2>Players (${seated}/4 joined)</h2><span class="small muted">${esc(r.name || '')}</span></div>
-      <ul class="lobbylist">${[0, 1, 2, 3].map((i) => { const o = seatOwner(i); return `<li class="${o ? 'in' : ''}">${avatar(r.players[i], 'sm')}<b>${pname(i)}</b>
+      <ul class="lobbylist">${SEATS().map((i) => { const o = seatOwner(i); return `<li class="${o ? 'in' : ''}">${avatar(r.players[i], 'sm')}<b>${pname(i)}</b>
         <span class="small ${o ? 'pos' : 'muted'}">${o ? `✓ joined${(o.uid || o.id) === r.hostUid ? ' · 👑 host' : ''}${(o.uid || o.id) === myUid() ? ' · you' : ''}` : 'waiting…'}</span></li>`; }).join('')}</ul>
       ${watchers.length ? `<p class="small muted">Watching: ${watchers.map((m) => esc(m.name || 'Guest')).join(', ')}</p>` : ''}</section>
     ${mySeat() == null ? seatChooser(host ? 'Are you playing too? Pick your seat' : 'Which player are you?') : `<p class="center small">You are <b>${pname(mySeat())}</b> · <button class="linkbtn" data-seatme="-2">change</button></p>`}
@@ -661,11 +663,11 @@ function winEventFrom(m) {
   if (m.method === 'self') Object.assign(ev, { selfDraw: true, shooter: null });
   else if (m.method === 'discard') { if (m.shooter == null) throw new Error('Missing discarder'); Object.assign(ev, { selfDraw: false, shooter: m.shooter }); }
   else { if (m.baoBy == null) throw new Error('Missing responsible player'); Object.assign(ev, { selfDraw: !!m.baoSelf, shooter: m.baoSelf ? null : m.baoBy, baoBy: m.baoBy, baoReason: m.baoReason || 'thirdDragon', baoMultiplier: s.baoMultiplier }); }
-  ev.deltas = winDeltas(ev);
+  ev.deltas = winDeltas({ ...ev, n: N() });
   return ev;
 }
 
-const wizardBase = () => ({ players: v.room.players, seatWindOf, roundWind: ROUND().round || 0, rules: wizardRules(), ruleSetName: S().ruleSetName || 'Default' });
+const wizardBase = () => ({ players: v.room.players.slice(0, N()), seatWindOf, roundWind: ROUND().round || 0, rules: wizardRules(), ruleSetName: S().ruleSetName || 'Default' });
 
 function hostWin() {
   openSim({
@@ -697,7 +699,7 @@ function playerInstant() {
     title: '⚡ Ask for an instant payout', sub: 'Paid right away when the host approves',
     body: `<label class="check"><input type="checkbox" data-fromdeal /> I had it from the deal (first 13 tiles) — flower / animal pair pays double</label>
       <div class="ilist">${Object.entries(INSTANT_KINDS).map(([k, x]) => { const n = s[k] ?? DEFAULT_SETTINGS[k]; return `
-      <button type="button" data-k="${k}"><span>${x.icon} <b>${esc(x.label)}</b> ${zh(x.zh)}<br><small>Each of the 3 others pays you ${n}${x.fromDeal ? ' (×2 from the deal)' : ''}.</small></span><small class="amt">+${n * 3}</small></button>`; }).join('')}</div>`,
+      <button type="button" data-k="${k}"><span>${x.icon} <b>${esc(x.label)}</b> ${zh(x.zh)}<br><small>Each of the ${N() - 1} others pays you ${n}${x.fromDeal ? ' (×2 from the deal)' : ''}.</small></span><small class="amt">+${n * (N() - 1)}</small></button>`; }).join('')}</div>`,
     onMount(api) {
       api.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-k]'); if (!b) return;

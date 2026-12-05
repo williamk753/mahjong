@@ -1,7 +1,7 @@
 // End-of-game recap: winner, standings, what each player won with, all rounds, highest hand, sharing.
 import { buildRecap, recapText, recapCsv, gameNumber, fmtDuration } from './recap-core.js';
 import { prefs, unit, zh } from './prefs.js';
-import { reassignShooter } from './scoring.js';
+import { reassignShooter, seatCount } from './scoring.js';
 import { app } from './data.js';
 import { esc, sign, pct, cls, copyText, download, fileStamp, toast, avatar, sheet, closeSheet, WIND_ZH, MEDALS, fmtDate } from './ui.js';
 
@@ -69,11 +69,11 @@ export async function renderRecap($app, code) {
   /** Host: correct who discarded the winning tile. Saved like an edit from the table: a corrected entry replaces the old one (which stays in history, voided). */
   function changeShooter(w) {
     const ev = events.find((e) => e.id === w.id); if (!ev) return;
-    const names = room.players; let pick = ev.shooter;
+    const seatN = seatCount(room); const names = room.players.slice(0, seatN); let pick = ev.shooter;   // a 3-player game has 3 seats
     const body = () => {
-      const now = reassignShooter(ev.deltas, ev.winner, ev.shooter, pick);
+      const now = reassignShooter(ev.deltas, ev.winner, ev.shooter, pick, seatN);
       return `<p class="small muted">Round ${w.round} · <b>${esc(names[ev.winner])}</b> won off a discard with ${ev.tai} Tai. Who discarded the winning tile? ${zh('放炮')}</p>
-        <div class="seatpick">${[0, 1, 2, 3].map((i) => `<button type="button" data-sh="${i}" class="${pick === i ? 'on' : ''}" ${i === ev.winner ? 'disabled' : ''}>
+        <div class="seatpick">${names.map((_, i) => i).map((i) => `<button type="button" data-sh="${i}" class="${pick === i ? 'on' : ''}" ${i === ev.winner ? 'disabled' : ''}>
           <span class="wind-badge">${WIND_ZH[i]}</span><span><b>${esc(names[i])}</b>${i === ev.shooter ? '<small>recorded</small>' : ''}</span></button>`).join('')}</div>
         <div class="settle"><div class="row-between"><b class="small">Points for this round</b><span class="small muted">now → after</span></div>
           ${names.map((n, i) => `<div class="row-between"><span>${esc(n)}</span><span><span class="muted">${sign(ev.deltas[i])} →</span> <b class="${cls(now[i])}">${sign(now[i])}</b> ${esc(unit())}</span></div>`).join('')}</div>`;
@@ -87,7 +87,7 @@ export async function renderRecap($app, code) {
         save.disabled = true;
         try {
           const { id, voided, voidedAt, voidReason, by, createdAt, replaces, ...rest } = ev;
-          const newId = await app.store.addEvent(code, { ...rest, shooter: pick, deltas: reassignShooter(ev.deltas, ev.winner, ev.shooter, pick), replaces: id, createdAt: createdAt + 1 });
+          const newId = await app.store.addEvent(code, { ...rest, shooter: pick, deltas: reassignShooter(ev.deltas, ev.winner, ev.shooter, pick, seatN), replaces: id, createdAt: createdAt + 1 });
           try { await app.store.setVoided(code, id, true, { voidReason: 'edited' }); }
           catch (err) { await app.store.setVoided(code, newId, true, { voidReason: 'undo' }).catch(() => {}); throw err; } // never leave both entries counting
           closeSheet(); toast(`Discarder changed to ${names[pick]}`); await load(); draw();

@@ -138,6 +138,8 @@ export function renderGuide($app) {
         <tr><td>Self-draw</td><td class="pos">+48</td><td class="neg">−16</td><td class="neg">−16</td><td class="neg">−16</td></tr>
       </table>
       <p class="small muted">Every row adds up to 0: points only move between players, never appear or vanish.</p>
+      <h3>Playing with 3 players</h3>
+      <p class="small">Choose <b>3 players</b> when you start a game. Only the <b>2 other players</b> pay a win: a discard win is paid <b>2× by the discarder and 1× by the other player</b>, a self-draw <b>2× by both</b>, and pay-all is ${Math.max(1, Math.round(r.baoMultiplier * 2 / 3))} × base (instead of ${r.baoMultiplier}). Kong and flower payouts are paid by the 2 other players. Example, 3 Tai (base 8): discard win ${'+24'} (−16 discarder, −8 other), self-draw +32 (−16 each). The deal rotates between the 3 seats.</p>
     </section>
 
     <section class="card" id="g-instant">

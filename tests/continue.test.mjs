@@ -76,4 +76,15 @@ await t('a game that started with carried points carries them on (chain of conti
   assert.equal(pts[0], 32 + evs[0].deltas[0]);
   assert.equal(startOf(second, 1), -16); assert.equal(startOf(room('C', { startingScore: 100 }), 2), 100); assert.equal(startOf(room('D'), 0), 0);
 });
+const room3 = (code, over = {}) => ({ code, players: ['Ann', 'Bo', 'Cy', ''], playerIds: ['p1', 'p2', 'p3', null], status: 'completed', createdAt: now - 48 * H, settings: { playerCount: 3 }, ...over });
+await t('a 3-player table continues only with the same 3 players (and never matches a 4-player table)', async () => {
+  const sel3 = { ids: ['p1', 'p2', 'p3'], names: ['Ann', 'Bo', 'Cy'] };
+  assert.equal(roomsWith([room3('A')], sel3).length, 1);
+  assert.equal(roomsWith([room3('A')], { ids: ['p3', 'p1', 'p2'], names: ['Cy', 'Ann', 'Bo'] }).length, 1);              // any seat order
+  assert.equal(roomsWith([room('B')], sel3).length, 0);                                                                  // a 4-player game is not a 3-player table
+  assert.equal(roomsWith([room3('A')], SEL).length, 0);                                                                  // nor the other way round
+  assert.equal(roomsWith([room3('A')], { ids: ['p1', 'p2', 'p4'], names: ['Ann', 'Bo', 'Di'] }).length, 0);              // a different player
+  const w3 = { type: 'win', winner: 0, shooter: 1, tai: 3, voided: false, createdAt: now - 47 * H, deltas: winDeltas({ winner: 0, shooter: 1, tai: 3, n: 3 }) };
+  assert.deepEqual(carryOver(room3('A'), [w3], sel3), [24, -16, -8]);                                                    // Ann +24, Bo -16, Cy -8
+});
 console.log(`\n${n} tests passed`);

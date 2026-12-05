@@ -1,7 +1,7 @@
 // Continue a table: work out where the wind table stopped (dealer, round wind, dealer streak) so a new game can pick it up.
 // Pure helpers + one loader; no DOM.
 import { dealerState, WIND_NAMES } from './rules.js';
-import { audit, startOf } from './scoring.js';
+import { audit, startOf, seatCount } from './scoring.js';
 
 export const CLOSED = ['completed', 'cancelled'];
 export const STALE_MS = 8 * 3600e3; // an open game with no activity for this long was left unfinished
@@ -16,16 +16,18 @@ export function tableResume(room, events = []) {
 
 const norm = (s) => String(s || '').trim().toLowerCase();
 /** Are these exactly the same four players (names, any seat order)? */
-export const samePlayers = (a = [], b = []) => a.length === 4 && b.length === 4 && a.every(Boolean) && b.every(Boolean) && a.map(norm).sort().join('|') === b.map(norm).sort().join('|');
+export const samePlayers = (a = [], b = []) => (a.length === 3 || a.length === 4) && a.length === b.length && a.every(Boolean) && b.every(Boolean) && a.map(norm).sort().join('|') === b.map(norm).sort().join('|');
 
-const idKey = (ids = []) => (ids.length === 4 && ids.every(Boolean) ? [...ids].sort().join('|') : '');
+const idKey = (ids = []) => ((ids.length === 3 || ids.length === 4) && ids.every(Boolean) ? [...ids].sort().join('|') : '');
 /**
  * Did this game have exactly these four players (any seat order)? sel = { ids: directory ids, names }.
  * Directory ids win (a renamed player is still the same player); names cover older games and re-created players.
  */
 export function sameFour(room, sel) {
-  const a = idKey(room.playerIds); const b = idKey(sel.ids);
-  return (a && a === b) || samePlayers(room.players, sel.names);
+  const n = seatCount(room);                       // a 3-player game only matches a 3-player table
+  if (sel.names.length !== n) return false;
+  const a = idKey((room.playerIds || []).slice(0, n)); const b = idKey(sel.ids);
+  return (a && a === b) || samePlayers(room.players.slice(0, n), sel.names);
 }
 
 /** Did this person play in that game? (by directory id, else by name) */
@@ -76,7 +78,7 @@ export function idleText(ms) {
 
 /** Same four players in the same seats: roster ids for each seat (null if someone is no longer in the player list). */
 export function seatsFor(room, roster) {
-  return room.players.map((name, i) => {
+  return room.players.slice(0, seatCount(room)).map((name, i) => {
     const id = room.playerIds?.[i];
     return (id && roster.some((p) => p.id === id) ? id : roster.find((p) => p.name === name)?.id) || null;
   });

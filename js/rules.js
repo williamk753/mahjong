@@ -142,9 +142,10 @@ export function dealerState(events, settings = {}) {
   // A table continued from an earlier game starts where that one stopped (settings.resume = { dealer, round, streak }).
   const rs = settings.resume || {};
   const at = (x, max) => (Number.isInteger(x) && x >= 0 && x <= max ? x : 0);
-  let dealer = at(rs.dealer, 3), round = at(rs.round, 3), hand = 1, streak = at(rs.streak, 99);
+  const n = settings.playerCount === 3 ? 3 : 4;   // a 3-player table rotates the deal between 3 seats
+  let dealer = at(rs.dealer, n - 1), round = at(rs.round, 3), hand = 1, streak = at(rs.streak, 99);
   if (!auto) return { enabled: false, dealer, round, hand, streak };
-  const rotate = () => { dealer = (dealer + 1) % 4; streak = 0; if (dealer === 0) round = (round + 1) % 4; };
+  const rotate = () => { dealer = (dealer + 1) % n; streak = 0; if (dealer === 0) round = (round + 1) % 4; };
   for (const ev of events) {
     if (ev.voided) continue;
     if (ev.type === 'win') { hand++; if (ev.winner === dealer) streak++; else rotate(); }

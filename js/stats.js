@@ -47,6 +47,7 @@ export function computeLeaderboard(rooms, eventsByRoom, roster = []) {
     const top = Math.max(...a.balances);
     const played = Math.max(room.createdAt || 0, ...evs.map((e) => e.createdAt || 0));
     room.players.forEach((name, seat) => {
+      if (!String(name || '').trim()) return;   // the empty seat of a 3-player game
       const p = get(room, seat);
       if (played >= p.lastPlayed) { p.lastPlayed = played; if (!p.id) p.name = String(name).trim(); }
       p.tables++;
@@ -136,14 +137,14 @@ export function tableGroups(rooms, eventsByRoom, roster = []) {
     if (room.status === 'cancelled') continue;
     const evs = eventsByRoom[room.code] || [];
     if (audit(evs).active === 0) continue;
-    const key = room.players.map((_, seat) => seatKey(room, seat, byName)).sort().join('|');
+    const key = room.players.flatMap((n, seat) => (String(n || '').trim() ? [seatKey(room, seat, byName)] : [])).sort().join('|');   // a 3-player table is its own table
     const last = Math.max(room.createdAt || 0, ...evs.map((e) => e.createdAt || 0));
     if (!groups.has(key)) groups.set(key, { key, rooms: [], lastPlayed: 0 });
     const g = groups.get(key); g.rooms.push(room); g.lastPlayed = Math.max(g.lastPlayed, last);
   }
   return [...groups.values()].map((g) => {
     const rs = [...g.rooms].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-    return { ...g, rooms: rs, players: rs[0].players.map((n) => String(n).trim()), games: rs.length };
+    return { ...g, rooms: rs, players: rs[0].players.map((n) => String(n || '').trim()).filter(Boolean), games: rs.length };
   }).sort((a, b) => b.lastPlayed - a.lastPlayed);
 }
 
@@ -157,10 +158,10 @@ export function tableBreakdown(group, eventsByRoom, roster = []) {
   const rows = group.rooms.map((room) => {
     const a = audit(eventsByRoom[room.code] || []);
     const nets = {};
-    room.players.forEach((_, seat) => { nets[seatKey(room, seat, byName)] = a.balances[seat]; });
+    room.players.forEach((n, seat) => { if (String(n || '').trim()) nets[seatKey(room, seat, byName)] = a.balances[seat]; });
     return { code: room.code, createdAt: room.createdAt || 0, status: room.status || 'active', hands: a.hands, nets };
   });
-  const columns = newest.players.map((name, seat) => ({ key: seatKey(newest, seat, byName), name: String(name).trim() }))
+  const columns = newest.players.map((name, seat) => ({ key: seatKey(newest, seat, byName), name: String(name || '').trim() })).filter((c) => c.name)
     .map((c) => ({ ...c, total: rows.reduce((t, r) => t + (r.nets[c.key] || 0), 0) }))
     .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   return { columns, rows, hands: rows.reduce((t, r) => t + r.hands, 0) };

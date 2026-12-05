@@ -94,4 +94,26 @@ t('directory ids keep a renamed player in the same table', () => {
   const r = [{ code: 'X1', players: ['Ann', 'Bo', 'Cy', 'Di'], playerIds: ['1', '2', '3', '4'], createdAt: 1 }, { code: 'X2', players: ['Annie', 'Bo', 'Cy', 'Di'], playerIds: ['1', '2', '3', '4'], createdAt: 2 }];
   assert.equal(tableGroups(r, { X1: [win(0, 1, 2)], X2: [win(1, 0, 2)] }).length, 1);
 });
+// ----- 3-player tables: seat 4 is empty and must never show up -----
+const w3 = (winner, shooter, tai, selfDraw = false) => ev({ type: 'win', winner, shooter: selfDraw ? null : shooter, selfDraw, tai, deltas: winDeltas({ winner, shooter, selfDraw, tai, n: 3 }) });
+const R3 = [
+  { code: 'Q1', players: ['Ann', 'Bo', 'Cy', ''], playerIds: ['1', '2', '3', null], settings: { playerCount: 3 }, createdAt: 100 },
+  { code: 'Q2', players: ['Cy', 'Ann', 'Bo', ''], playerIds: ['3', '1', '2', null], settings: { playerCount: 3 }, createdAt: 200 },
+  { code: 'Q3', players: ['Ann', 'Bo', 'Cy', 'Di'], playerIds: ['1', '2', '3', '4'], createdAt: 300 },       // the same three plus Di: a different (4-player) table
+];
+const E3 = { Q1: [w3(0, 1, 3)], Q2: [w3(2, null, 2, true)], Q3: [win(0, 1, 2)] };
+t('3-player games: no phantom player in the rankings, tables stay apart', () => {
+  const board = computeLeaderboard(R3.slice(0, 2), E3, []);
+  assert.equal(board.length, 3);                                           // no blank 4th player
+  assert.equal(board.reduce((s, p) => s + p.points, 0), 0);
+  assert.ok(board.every((p) => p.name && p.games === 2));
+  const g = tableGroups(R3, E3);
+  assert.equal(g.length, 2);                                               // the 3-player table and the 4-player table are different
+  const three = g.find((x) => x.players.length === 3);
+  assert.deepEqual(three.rooms.map((r) => r.code), ['Q2', 'Q1']);
+  const b = tableBreakdown(three, E3);
+  assert.equal(b.columns.length, 3);
+  for (const r of b.rows) assert.equal(Object.values(r.nets).reduce((s, x) => s + x, 0), 0);
+  assert.equal(b.columns.reduce((s, c) => s + c.total, 0), 0);
+});
 console.log(`\n${n} tests passed`);

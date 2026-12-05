@@ -1,7 +1,11 @@
 // Singapore / Sear Mahjong scoring engine (pure functions, no DOM, no network).
 // All amounts are integer "units" (chips). Money = units x table unit value.
 
-export const PLAYERS = 4;
+export const PLAYERS = 4;   // seats stored on every game; a 3-player game leaves seat 4 empty (always 0)
+/** How many people play: 3 or 4 (settings.playerCount, on the game's settings or a game itself). */
+export const seatCount = (x) => ((x?.settings ?? x)?.playerCount === 3 ? 3 : 4);
+/** The seats in play: [0, 1, 2] or [0, 1, 2, 3]. */
+export const seatsOf = (x) => Array.from({ length: seatCount(x) }, (_, i) => i);
 export const MAX_TAI = 5;
 
 export const DEFAULT_SETTINGS = {
@@ -51,33 +55,34 @@ function zeros() {
   return Array(PLAYERS).fill(0);
 }
 
-function assertSeat(i, name) {
-  if (!Number.isInteger(i) || i < 0 || i >= PLAYERS) throw new Error(`Invalid ${name}`);
+function assertSeat(i, name, n = PLAYERS) {
+  if (!Number.isInteger(i) || i < 0 || i >= n) throw new Error(`Invalid ${name}`);
 }
 
 /**
- * Win payout.
- * - Discard win: shooter pays 2 x base, the other two pay 1 x base each.
- * - Self-draw: all three pay 2 x base.
+ * Win payout (n = players, 3 or 4: only the others pay, so a 3-player win is paid by 2 people).
+ * - Discard win: shooter pays 2 x base, every other player pays 1 x base.
+ * - Self-draw: everybody else pays 2 x base.
+ * - Pay-all: the responsible player pays baoMultiplier x base for 4 players, scaled to the people who would have paid (6 -> 4 for 3 players).
  */
-export function winDeltas({ winner, shooter = null, selfDraw = false, tai, cap = MAX_TAI, baoBy = null, baoMultiplier = DEFAULT_SETTINGS.baoMultiplier }) {
-  assertSeat(winner, 'winner');
+export function winDeltas({ winner, shooter = null, selfDraw = false, tai, cap = MAX_TAI, baoBy = null, baoMultiplier = DEFAULT_SETTINGS.baoMultiplier, n = PLAYERS }) {
+  assertSeat(winner, 'winner', n);
   const base = basePoints(tai, cap);
   const d = zeros();
   if (baoBy !== null && baoBy !== undefined) {
     // Pay-all (包赔): the responsible player pays for everyone, the other two pay nothing.
-    assertSeat(baoBy, 'responsible player');
+    assertSeat(baoBy, 'responsible player', n);
     if (baoBy === winner) throw new Error('The responsible player cannot be the winner');
-    const amt = Math.max(1, Math.floor(baoMultiplier)) * base;
+    const amt = Math.max(1, Math.round(Math.floor(baoMultiplier) * (n - 1) / 3)) * base;
     d[baoBy] -= amt; d[winner] += amt;
     return d;
   }
   if (selfDraw) {
-    for (let i = 0; i < PLAYERS; i++) if (i !== winner) { d[i] -= 2 * base; d[winner] += 2 * base; }
+    for (let i = 0; i < n; i++) if (i !== winner) { d[i] -= 2 * base; d[winner] += 2 * base; }
   } else {
-    assertSeat(shooter, 'shooter');
+    assertSeat(shooter, 'shooter', n);
     if (shooter === winner) throw new Error('Shooter cannot be the winner');
-    for (let i = 0; i < PLAYERS; i++) {
+    for (let i = 0; i < n; i++) {
       if (i === winner) continue;
       const pay = i === shooter ? 2 * base : base;
       d[i] -= pay; d[winner] += pay;
@@ -90,12 +95,12 @@ export function winDeltas({ winner, shooter = null, selfDraw = false, tai, cap =
  * Correct who discarded the winning tile on a discard win: the new discarder takes over the 2 x base the old one paid,
  * the old one pays 1 x base. Works on the recorded deltas, so the winner's amount and everyone else stay exactly as they were.
  */
-export function reassignShooter(deltas, winner, oldShooter, newShooter) {
-  assertSeat(winner, 'winner'); assertSeat(oldShooter, 'old discarder'); assertSeat(newShooter, 'new discarder');
+export function reassignShooter(deltas, winner, oldShooter, newShooter, n = PLAYERS) {
+  assertSeat(winner, 'winner', n); assertSeat(oldShooter, 'old discarder', n); assertSeat(newShooter, 'new discarder', n);
   if (newShooter === winner) throw new Error('The discarder cannot be the winner');
   const gain = deltas[winner];
-  const base = gain / 4; // a discard win pays the winner 2 + 1 + 1 = 4 x base
-  const plain = deltas.every((x, i) => i === winner || x === (i === oldShooter ? -2 * base : -base));
+  const base = gain / n; // a discard win pays the winner 2 + 1 + 1 = 4 x base (3 players: 2 + 1 = 3 x base)
+  const plain = deltas.every((x, i) => i === winner || (i >= n ? x === 0 : x === (i === oldShooter ? -2 * base : -base)));
   if (oldShooter === winner || !(base > 0) || !Number.isInteger(base) || !plain) throw new Error('This entry is not a plain discard win, so the discarder cannot be changed here');
   const d = [...deltas];
   if (newShooter !== oldShooter) { d[oldShooter] += base; d[newShooter] -= base; }
@@ -104,12 +109,13 @@ export function reassignShooter(deltas, winner, oldShooter, newShooter) {
 
 /** Instant payout: every opponent pays settings[kind] to the receiver (×2 when held from the deal, for kinds that allow it). */
 export function instantDeltas({ player, kind, fromDeal = false }, settings = DEFAULT_SETTINGS) {
-  assertSeat(player, 'player');
+  const n = seatCount(settings);
+  assertSeat(player, 'player', n);
   if (!INSTANT_KINDS[kind]) throw new Error('Unknown payout type');
   const amt = Math.floor(Number({ ...DEFAULT_SETTINGS, ...settings }[kind])) * (fromDeal && INSTANT_KINDS[kind].fromDeal ? 2 : 1);
   if (!(amt >= 0)) throw new Error('Invalid payout amount');
   const d = zeros();
-  for (let i = 0; i < PLAYERS; i++) if (i !== player) { d[i] -= amt; d[player] += amt; }
+  for (let i = 0; i < n; i++) if (i !== player) { d[i] -= amt; d[player] += amt; }
   return d;
 }
 
@@ -140,13 +146,13 @@ export function kongDeltas({ player, kind, from = null }, settings = LEGACY_KONG
 }
 
 /** Instant bonus (e.g. animal/flower bite): from one player, or from everyone if from === null. */
-export function bonusDeltas({ player, units, from = null }) {
-  assertSeat(player, 'player');
+export function bonusDeltas({ player, units, from = null, n = PLAYERS }) {
+  assertSeat(player, 'player', n);
   const u = Math.floor(Number(units));
   if (!(u > 0)) throw new Error('Units must be a positive whole number');
   const d = zeros();
   if (from === null || from === undefined || from === '') {
-    for (let i = 0; i < PLAYERS; i++) if (i !== player) { d[i] -= u; d[player] += u; }
+    for (let i = 0; i < n; i++) if (i !== player) { d[i] -= u; d[player] += u; }
   } else {
     assertSeat(from, 'payer');
     if (from === player) throw new Error('Payer cannot be the receiver');

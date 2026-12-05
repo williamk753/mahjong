@@ -59,4 +59,15 @@ t('draw rule + voided + disabled', () => {
   assert.equal(dealerState([{ ...win(1), voided: true }]).dealer, 0);
   assert.equal(dealerState([win(1)], { autoDealer: false }).enabled, false);
 });
+t('dealer: a 3-player table rotates between 3 seats', () => {
+  const s3 = { playerCount: 3 };
+  assert.equal(dealerState([win(1)], s3).dealer, 1);
+  let d = dealerState([win(1), win(2), win(0)], s3);                    // dealer 0 -> 1 -> 2 -> 0
+  assert.deepEqual([d.dealer, d.round], [0, 1]);                        // back to the first seat: next round wind
+  d = dealerState([win(0), win(0)], s3);
+  assert.deepEqual([d.dealer, d.streak], [0, 2]);
+  assert.equal(dealerState([{ type: 'draw', voided: false }], { ...s3, drawRule: 'rotate' }).dealer, 1);
+  assert.equal(dealerState([], { playerCount: 3, resume: { dealer: 3, round: 0, streak: 0 } }).dealer, 0);   // seat 4 does not exist: ignored
+  assert.equal(dealerState([win(3)], {}).dealer, 1);                                                          // 4 players as before: deal moves to the next seat
+});
 console.log(`\n${n} tests passed`);

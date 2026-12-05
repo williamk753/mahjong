@@ -19,6 +19,7 @@ Live, shared score tracker for a 4-player Singapore mahjong table — free to ho
 | 👥 Players | Directory with handles ("Dragon Master"), career stats, profile with recent games |
 | 📖 Rules & Tai | Claiming priority, single-primary-hand rule, Tai → points, pay-all triggers, full Tai catalogue with a sample hand picture for each pattern, calculator, 🀄 tile picture guide |
 | 👑 Super admin | Log in with the admin password (More menu, or the lock screen) to edit any game: change the winner, who discarded, patterns / Tai or void any round, even in finished games. The password lives in Firestore `config/admin`, not in the code; changing it there cuts every admin off |
+| 🀄 3-player games | Choose 3 or 4 players when creating a game. With 3, only the 2 other players pay a win (discard: discarder 2×, other 1×; self-draw 2× each; pay-all scaled 6→4), the deal rotates between 3 seats, and 3-player tables rank separately |
 | ⚙️ House rules | Min Tai, Tai cap (3–10 or no cap), special-win Tai, double wind, score label, auto dealer + draw rule, instant payout amounts, pay-all multiplier, final-wall threshold, Tai per pattern, show/hide Chinese |
 | 🧪 Test suite | 24 in-app business-rule checks (also run in Node) |
 | 💾 Backup | Download / copy JSON, upload / paste JSON (merge), reset rankings (season), sample tournament (demo mode) |

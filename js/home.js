@@ -13,7 +13,7 @@ function gameCard(r, evs) {
   return `<a class="gamecard" href="#/t/${esc(r.code)}${st === 'active' || st === 'lobby' ? '' : '/recap'}">
     <div class="row-between"><b>${esc(gameNumber(r))}</b><span class="status ${esc(st)}">${st === 'cancelled' ? 'ended' : esc(st)}</span></div>
     <div class="small muted">${fmtDate(r.createdAt)}${r.location ? ` · ${esc(r.location)}` : ''}${r.name ? ` · ${esc(r.name)}` : ''}</div>
-    <div class="small">${r.players.map(esc).join(' · ')}</div>
+    <div class="small">${r.players.filter(Boolean).map(esc).join(' · ')}</div>
     ${a.active ? `<div class="small">${st === 'active' ? 'Leading' : 'Winner'}: <b>${esc(top)}</b> (${sign(Math.max(...a.balances))} ${esc(unit())})</div>` : '<div class="small muted">No rounds yet</div>'}
   </a>`;
 }

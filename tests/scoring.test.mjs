@@ -1,7 +1,7 @@
 // Run: node tests/scoring.test.mjs
 import assert from 'node:assert/strict';
 import {
-  basePoints, winDeltas, kongDeltas, instantDeltas, bonusDeltas, adjustDeltas, audit, settlement, sum, formatMoney, reassignShooter,
+  basePoints, winDeltas, kongDeltas, instantDeltas, bonusDeltas, adjustDeltas, audit, settlement, sum, formatMoney, reassignShooter, seatCount, seatsOf,
 } from '../js/scoring.js';
 
 let passed = 0;
@@ -119,4 +119,36 @@ t('money formatting', () => {
   assert.equal(formatMoney(0, 0.1), '$0.00');
 });
 
+t('3 players: a win is paid by the 2 other players only', () => {
+  // 3 tai -> base 8. Discard win: shooter 2x, the other player 1x -> winner gets 24. The empty 4th seat stays 0.
+  assert.deepEqual(winDeltas({ winner: 0, shooter: 2, tai: 3, n: 3 }), [24, -8, -16, 0]);
+  assert.deepEqual(winDeltas({ winner: 2, shooter: 0, tai: 3, n: 3 }), [-16, -8, 24, 0]);
+  // Self-draw: both others pay 2x -> winner gets 32
+  assert.deepEqual(winDeltas({ winner: 1, selfDraw: true, tai: 3, n: 3 }), [-16, 32, -16, 0]);
+  // the 4-player maths is untouched
+  assert.deepEqual(winDeltas({ winner: 0, shooter: 2, tai: 3 }), [32, -8, -16, -8]);
+});
+t('3 players: pay-all scales to the people who would have paid; the 4th seat cannot play', () => {
+  assert.deepEqual(winDeltas({ winner: 0, shooter: 2, tai: 3, baoBy: 2, n: 3 }), [32, 0, -32, 0]);   // 4 x base 8 (4 players: 6 x)
+  assert.deepEqual(winDeltas({ winner: 0, shooter: 2, tai: 3, baoBy: 2 }), [48, 0, -48, 0]);
+  assert.throws(() => winDeltas({ winner: 3, selfDraw: true, tai: 2, n: 3 }), /Invalid winner/);
+  assert.throws(() => winDeltas({ winner: 0, shooter: 3, tai: 2, n: 3 }), /Invalid shooter/);
+});
+t('3 players: instant payouts and corrections', () => {
+  const s3 = { playerCount: 3 };
+  assert.deepEqual(instantDeltas({ player: 0, kind: 'exposedKong' }, s3), [4, -2, -2, 0]);           // 2 pay 2 each
+  assert.deepEqual(instantDeltas({ player: 1, kind: 'concealedKong' }, s3), [-4, 8, -4, 0]);
+  assert.deepEqual(instantDeltas({ player: 0, kind: 'exposedKong' }), [6, -2, -2, -2]);              // 4 players as before
+  assert.deepEqual(bonusDeltas({ player: 0, units: 1, n: 3 }), [2, -1, -1, 0]);
+  // every outcome is zero-sum and the empty seat never moves
+  for (let w = 0; w < 3; w++) for (let o = 0; o < 3; o++) for (let tai = 1; tai <= 6; tai++) {
+    const d = winDeltas({ winner: w, selfDraw: true, tai, n: 3 }); assert.equal(sum(d), 0); assert.equal(d[3], 0);
+    if (o === w) continue;
+    const x = winDeltas({ winner: w, shooter: o, tai, n: 3 }); assert.equal(sum(x), 0); assert.equal(x[3], 0);
+    for (let nn = 0; nn < 3; nn++) if (nn !== w) assert.deepEqual(reassignShooter(x, w, o, nn, 3), winDeltas({ winner: w, shooter: nn, tai, n: 3 }));
+  }
+  assert.throws(() => reassignShooter([24, -8, -16, 0], 0, 2, 3, 3), /Invalid new discarder/);
+  assert.deepEqual([seatCount({ playerCount: 3 }), seatCount({ settings: { playerCount: 3 } }), seatCount({}), seatCount(null)], [3, 3, 4, 4]);
+  assert.deepEqual([seatsOf({ playerCount: 3 }), seatsOf({})], [[0, 1, 2], [0, 1, 2, 3]]);
+});
 console.log(`\n${passed} tests passed`);

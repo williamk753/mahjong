@@ -45,7 +45,7 @@ export function buildRecap(room, events, rules = {}) {
       if (ev.type === 'kong' || INSTANT_KINDS[ev.kind]?.kong) players[ev.player].kongs++;
     }
   }
-  const standings = [...players].sort((x, y) => y.points - x.points || y.wins - x.wins || x.seat - y.seat);
+  const standings = players.filter((p) => String(p.name || '').trim()).sort((x, y) => y.points - x.points || y.wins - x.wins || x.seat - y.seat);
   let rank = 0; standings.forEach((p, i) => { if (i === 0 || standings[i - 1].points !== p.points) rank = i + 1; p.rank = rank; });
   const end = room.finishedAt || Date.now();
   return {

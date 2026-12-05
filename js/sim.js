@@ -34,6 +34,8 @@ export function mountSim(el, opts) {
 
 function createSim(api, opts) {
   const calc = opts.mode === 'calc';
+  const seatList = calc ? [0, 1, 2, 3] : (opts.players || [0, 1, 2, 3]).map((_, i) => i);   // the seats in play: a 3-player game has 3
+  const nPlayers = seatList.length;
   const m = { winner: opts.presetWinner ?? (calc ? (opts.seatWind ?? 0) : null), method: null, shooter: null, baoBy: null, baoReason: 'thirdDragon', baoSelf: false, roundWind: opts.roundWind ?? 0 };
   let h = opts.initialHand ? { ...blankHand(), ...JSON.parse(JSON.stringify(opts.initialHand)) } : blankHand();
   const b = { slot: 0, type: 'pong', suit: 'm' }; // builder cursor
@@ -60,7 +62,7 @@ function createSim(api, opts) {
   const deltasOf = (res) => {
     if (!res.valid || m.winner == null || !m.method) return null;
     const cap = R().taiCap || MAX_TAI; const other = calc ? (m.winner + 1) % 4 : null;
-    const base = { winner: m.winner, tai: res.actual, cap };
+    const base = { winner: m.winner, tai: res.actual, cap, n: nPlayers };
     try {
       if (m.method === 'self') return winDeltas({ ...base, selfDraw: true });
       if (m.method === 'discard') return winDeltas({ ...base, shooter: calc ? other : m.shooter });
@@ -70,7 +72,7 @@ function createSim(api, opts) {
   };
 
   /* ---------- step 1: win details ---------- */
-  const seatBtns = (key, cur, exclude = []) => `<div class="qopts">${[0, 1, 2, 3].map((i) => `<button data-m="${key}" data-v="${i}" class="qcard ${cur === i ? 'on' : ''}" ${exclude.includes(i) ? 'disabled' : ''}>
+  const seatBtns = (key, cur, exclude = []) => `<div class="qopts">${seatList.map((i) => `<button data-m="${key}" data-v="${i}" class="qcard ${cur === i ? 'on' : ''}" ${exclude.includes(i) ? 'disabled' : ''}>
     <span class="qbig">${calc ? WIND_ZH[i] : pname(i)}</span><small>${calc ? WIND_EN[i] : `${WIND_EN[opts.seatWindOf(i)]} ${WIND_ZH[opts.seatWindOf(i)]}`}</small></button>`).join('')}</div>`;
   const windChips = (key, cur) => `<div class="qopts four">${[0, 1, 2, 3].map((i) => `<button data-m="${key}" data-v="${i}" class="${cur === i ? 'on' : ''}"><span class="qbig">${WIND_ZH[i]}</span><small>${WIND_EN[i]}</small></button>`).join('')}</div>`;
   function winStep() {
@@ -169,7 +171,7 @@ function createSim(api, opts) {
     const res = sim(); const d = deltasOf(res); const r = R(); const u = esc(unit());
     const bonus = [...FLOWERS.filter((f) => (f.kind === 'flower' ? h.flowers : h.seasons).includes(f.n)).map((f) => bonusTile(f.ch, f.n)), ...ANIMALS.filter((a) => h.animals.includes(a.id)).map((a) => `<span class="emo">${a.emoji}</span>`)];
     const label = (i) => (calc ? (i === m.winner ? 'You (winner)' : m.method === 'self' ? 'Each other player' : i === (m.winner + 1) % 4 ? (m.method === 'bao' ? 'Pays for all' : 'Thrower') : 'Other player') : pname(i));
-    const rows = d ? (calc && m.method === 'self' ? [m.winner, (m.winner + 1) % 4] : calc ? [m.winner, (m.winner + 1) % 4, (m.winner + 2) % 4] : [0, 1, 2, 3]) : [];
+    const rows = d ? (calc && m.method === 'self' ? [m.winner, (m.winner + 1) % 4] : calc ? [m.winner, (m.winner + 1) % 4, (m.winner + 2) % 4] : seatList) : [];
     return `
       ${!fixed ? `<div class="chips2 rsets"><span class="small muted">Rules:</span>${ruleSets().map((s) => `<button data-rs="${esc(s.id)}" class="${rsId === s.id ? 'on' : ''}">${esc(s.name)}</button>`).join('')}</div>` : `<p class="small muted">Rules: <b>${esc(opts.ruleSetName || 'this game')}</b> · min ${r.minTai} · cap ${r.taiCap >= 13 ? 'none' : r.taiCap}</p>`}
       <div class="winhead ${res.valid ? '' : 'bad'}"><small>${res.valid ? 'Winning hand' : 'Not a valid win'}</small>

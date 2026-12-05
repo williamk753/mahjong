@@ -159,6 +159,15 @@ export const TESTS = [
     eq(resumeForSeats(null, room(), sel(four)), null);
     eq([idleText(3600e3), idleText(5 * 3600e3), idleText(72 * 3600e3)], ['1 hour', '5 hours', '3 days']);
   }],
+  ['3-player game', 'Only the 2 other players pay a win, the empty 4th seat stays 0 and never shows in the recap.', () => {
+    const d = winDeltas({ winner: 0, shooter: 2, tai: 3, n: 3 }); eq(d, [24, -8, -16, 0]); eq(sum(d), 0);
+    eq(winDeltas({ winner: 1, selfDraw: true, tai: 2, n: 3 }), [-8, 16, -8, 0]);
+    eq(instantDeltas({ player: 0, kind: 'exposedKong' }, { ...R(), playerCount: 3 }), [4, -2, -2, 0]);
+    eq(dealerState([win(1), win(2), win(0)], { playerCount: 3 }).round, 1);   // the deal rotates between 3 seats
+    const room = { code: 'T', players: ['A', 'B', 'C', ''], createdAt: 0, settings: { playerCount: 3 } };
+    const r = buildRecap(room, [{ ...win(0, { id: 'e1', shooter: 1, tai: 3 }), deltas: d }], R());
+    eq(r.standings.map((p) => p.name), ['A', 'B', 'C']); ok(r.standings.every((p) => p.name), 'no blank player in the standings'); eq(r.balanced, true);
+  }],
   ['Leaderboard is zero-sum', 'All players’ points across games add up to 0.', () => {
     const rooms = [{ code: 'X', players: ['A', 'B', 'C', 'D'], createdAt: 1 }];
     const lb = computeLeaderboard(rooms, { X: [{ type: 'win', winner: 0, shooter: 1, tai: 2, deltas: [16, -8, -4, -4] }] });
