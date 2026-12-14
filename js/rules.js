@@ -68,6 +68,7 @@ export const HOUSE_DEFAULTS = {
   scoreLabel: 'pts',
   finalWallStacks: 12,           // pay-all fresh-tile window (stacks left in the wall)
   leaderboardResetAt: 0,         // rankings ignore games created before this time
+  leaderboardHidden: [],         // players a super admin hid from the leaderboard (player keys, e.g. 'id:p_ab12'); their games still count for everyone else
   aiScan: true,                  // 📷 Gemini hand scan in Record win / Score
   aiModel: 'gemini-3.8-flash',   // Gemini model used for the scan
   autoDealer: true,             // track dealer: dealer wins -> stays (连庄), else rotates
@@ -99,6 +100,7 @@ export function mergeRules(saved = {}) {
   r.baoMultiplier = int(r.baoMultiplier, HOUSE_DEFAULTS.baoMultiplier, 1, 12);
   r.finalWallStacks = int(r.finalWallStacks, HOUSE_DEFAULTS.finalWallStacks, 0, 40);
   r.leaderboardResetAt = Math.max(0, Math.floor(Number(r.leaderboardResetAt) || 0));
+  r.leaderboardHidden = [...new Set((Array.isArray(r.leaderboardHidden) ? r.leaderboardHidden : []).filter((k) => typeof k === 'string' && k && k.length <= 80))].slice(0, 100);
   r.aiScan = r.aiScan !== false;
   r.aiModel = /^[a-z0-9.\-]{3,60}$/.test(String(r.aiModel || '')) ? r.aiModel : HOUSE_DEFAULTS.aiModel;
   delete r.addedKong; delete r.exposedKongDiscarderPaysAll;

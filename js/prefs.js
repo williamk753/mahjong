@@ -40,6 +40,8 @@ export function rulesDiff(a, b) {
   const out = [];
   for (const k of Object.keys(LABELS)) if (String(a[k]) !== String(b[k])) out.push(`${LABELS[k]} ${show(k, a[k])} → ${show(k, b[k])}`);
   for (const x of TAI_CATALOG) { const o = taiValue(a, x.id); const n = taiValue(b, x.id); if (o !== n) out.push(`${x.name} ${o} → ${n} Tai`); }
+  const ha = a.leaderboardHidden || []; const hb = b.leaderboardHidden || [];
+  if (hb.length > ha.length) out.push('A player was hidden from the leaderboard'); else if (hb.length < ha.length) out.push('A player is shown on the leaderboard again');
   if ((a.leaderboardResetAt || 0) !== (b.leaderboardResetAt || 0)) out.push(b.leaderboardResetAt ? 'Rankings were reset' : 'Rankings reset was undone');
   return out;
 }

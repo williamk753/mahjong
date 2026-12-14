@@ -1,5 +1,5 @@
 // Ranking page: player statistics & ranking across games.
-import { computeLeaderboard, rankPlayers, SORTS, PERIODS, roomsInPeriod, tableGroups, tableBreakdown } from './stats.js';
+import { computeLeaderboard, rankPlayers, SORTS, PERIODS, roomsInPeriod, tableGroups, tableBreakdown, visiblePlayers } from './stats.js';
 import { prefs, unit } from './prefs.js';
 import { app, getAll, recent, invalidate } from './data.js';
 import { saveRules } from './prefs.js';
@@ -43,13 +43,18 @@ export async function renderLeaderboard($app, force = false) {
     const sel = byTable ? groups.find((g) => g.key === ui.table) || groups.find((g) => g.rooms.some((r) => mine.has(r.code))) || groups[0] || null : null;
     if (byTable) rooms = sel ? sel.rooms : [];
     else if (ui.scope === 'mine') rooms = rooms.filter((r) => mine.has(r.code));
-    const list = rankPlayers(computeLeaderboard(rooms, d.eventsByRoom, byTable || (ui.period === 'all' && ui.scope === 'all') ? d.players : []), ui.sort).filter((p) => !byTable || p.games > 0);
+    // Only people who actually played and are not on exactly 0 points: players who never played, or finished on 0, are not listed.
+    // (A table shows all four of its players.) Filtered before ranking so the rank numbers have no gaps.
+    const full = computeLeaderboard(rooms, d.eventsByRoom, byTable || (ui.period === 'all' && ui.scope === 'all') ? d.players : []);
+    // 🚫 Players a super admin hid are left out of the ranking (not of a table, which is always its four players). Their games still count for the others.
+    const hidden = prefs.rules.leaderboardHidden || [];
+    const list = rankPlayers((byTable ? full : visiblePlayers(full, hidden)).filter((p) => p.games > 0 && (byTable || p.points !== 0)), ui.sort);
     const brk = sel ? tableBreakdown(sel, d.eventsByRoom, d.players) : null;
     const games = rooms.filter((r) => r.status !== 'cancelled' && (d.eventsByRoom[r.code] || []).some((e) => !e.voided)).length;
-    const total = list.reduce((s, p) => s + p.points, 0);
+    const total = full.reduce((s, p) => s + p.points, 0);   // everyone, so the zero-sum check does not depend on who is hidden
     const u = esc(unit());
     $app.innerHTML = `
-      <div class="pagehead row-between"><div><h1>🏆 Mahjong leaderboard</h1><p class="muted">${byTable ? `${games} game${games === 1 ? '' : 's'} by this table` : `${games} game${games === 1 ? '' : 's'} recorded · ${d.players.length} players`}</p></div><span class="row-gap-h"><button class="btn sm danger" data-lbreset>Reset</button><button class="btn sm" data-refresh aria-label="Refresh">↻</button></span></div>
+      <div class="pagehead row-between"><div><h1>🏆 Mahjong leaderboard</h1><p class="muted">${byTable ? `${games} game${games === 1 ? '' : 's'} by this table` : `${games} game${games === 1 ? '' : 's'} recorded · ${list.length} player${list.length === 1 ? '' : 's'} ranked`}</p></div><span class="row-gap-h"><button class="btn sm danger" data-lbreset>Reset</button><button class="btn sm" data-refresh aria-label="Refresh">↻</button></span></div>
       <div class="chips2 views"><button data-view="all" class="${byTable ? '' : 'on'}">👥 All players</button><button data-view="table" class="${byTable ? 'on' : ''}">🀄 By table (4 players)</button></div>
       ${byTable ? (groups.length ? `<label class="field"><span>Table <small class="muted">(the same 4 players)</small></span><select data-table>${groups.map((g) => `<option value="${esc(g.key)}" ${sel && sel.key === g.key ? 'selected' : ''}>${esc(g.players.join(' · '))} — ${g.games} game${g.games === 1 ? '' : 's'}</option>`).join('')}</select></label>` : '')
         : ''}
@@ -67,12 +72,14 @@ export async function renderLeaderboard($app, force = false) {
           <div class="stats">
             ${stat('Win rate', pct(p.winRate))}${stat('Wins', `${p.wins}W`)}${stat('Self-draw', p.selfDraws)}${stat('Max Tai', p.maxTai ? `${p.maxTai} Tai` : '–')}
             ${stat('Pay-all wins', p.payAllWins)}${stat('Shot', `${p.shots} (${pct(p.shotRate)})`, 'Times discarded the winning tile')}${stat('Kongs', p.kongs)}${stat('#1 finish', p.tableWins)}
-          </div></li>`).join('')}</ol>
+          </div>${app.admin && !byTable ? `<button type="button" class="btn sm" data-hide="${esc(p.key)}">🚫 Hide from the leaderboard</button>` : ''}</li>`).join('')}</ol>
       <p class="small ${total === 0 ? 'pos' : 'neg'}">${total === 0 ? '✓ Zero-sum check: all players’ points add up to 0.' : `✗ Points add up to ${total}.`}</p>`}
       ${brk && brk.rows.length ? `<section class="card"><h2>Game by game</h2><p class="small muted">Points of each player in every game this table played. Tap a date to open the recap.</p>
         <div class="tscroll"><table class="simple tgames"><tr><th>Game</th>${brk.columns.map((c) => `<th>${esc(c.name.length > 9 ? `${c.name.slice(0, 8)}…` : c.name)}</th>`).join('')}</tr>
           ${brk.rows.map((r) => `<tr><td><a href="#/t/${esc(r.code)}/recap">${fmtDate(r.createdAt)}</a>${['active', 'lobby'].includes(r.status) ? ' 🟢' : ''}</td>${brk.columns.map((c) => `<td class="${cls(r.nets[c.key] || 0)}">${sign(r.nets[c.key] || 0)}</td>`).join('')}</tr>`).join('')}
           <tr class="ttotal"><td><b>Total</b></td>${brk.columns.map((c) => `<td class="${cls(c.total)}"><b>${sign(c.total)}</b></td>`).join('')}</tr></table></div></section>` : ''}
+      ${app.admin && !byTable && hidden.length ? `<section class="card"><h2>🚫 Hidden from the leaderboard</h2><p class="small muted">Only a super admin sees this list. These players are left out of the ranking and the home champions; their games still count for everyone else.</p>
+        ${hidden.map((k) => { const who = full.find((p) => p.key === k) || d.players.find((p) => `id:${p.id}` === k); return `<div class="row-between unl"><span>${esc(who?.name || k.replace(/^(id|name):/, ''))}</span><button type="button" class="btn sm" data-show="${esc(k)}">Show again</button></div>`; }).join('')}</section>` : ''}
       ${prefs.rules.leaderboardResetAt ? `<p class="small muted">Rankings were reset on ${new Date(prefs.rules.leaderboardResetAt).toLocaleString()} — older games are not counted. <button class="btn sm" data-lbundo>Undo reset</button></p>` : ''}`;
   };
   draw();
@@ -81,6 +88,14 @@ export async function renderLeaderboard($app, force = false) {
     if (b.dataset.period) { ui.period = b.dataset.period; savePrefs(); return draw(); }
     if (b.dataset.sort) { ui.sort = b.dataset.sort; savePrefs(); return draw(); }
     if (b.dataset.view) { ui.view = b.dataset.view; savePrefs(); return draw(); }
+    if (b.dataset.hide || b.dataset.show) {   // 👑 super admin: hide / show a player on the leaderboard (also enforced by the database rules)
+      const key = b.dataset.hide || b.dataset.show; const cur = prefs.rules.leaderboardHidden || [];
+      const next = b.dataset.hide ? [...new Set([...cur, key])] : cur.filter((k) => k !== key);
+      if (b.dataset.hide && !await confirmBox({ title: 'Hide this player from the leaderboard?', text: 'They will be left out of the ranking and the home champions. Their games still count for everyone else, and you can show them again.', ok: 'Hide player' })) return;
+      try { await saveRules(app.store, { ...prefs.rules, leaderboardHidden: next }); invalidate(); toast(b.dataset.hide ? 'Hidden from the leaderboard' : 'Shown again'); draw(); }
+      catch (err) { toast('Could not save: ' + (err.code || err.message)); }
+      return;
+    }
     if (b.dataset.refresh !== undefined) return renderLeaderboard($app, true);
     if (b.dataset.lbreset !== undefined) {
       if (!await confirmBox({ title: 'Reset all rankings to 0?', text: 'The leaderboard, home champions and career stats will only count games from now on. No games are deleted and you can undo this.', ok: 'Reset rankings', danger: true })) return;

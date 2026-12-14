@@ -31,8 +31,8 @@ export async function renderHome($app) {
     <div id="homeStats"><p class="muted center pad">Loading…</p></div>`;
   let d;
   try { d = await getAll(); } catch (err) { document.getElementById('homeStats').innerHTML = `<div class="card muted">${esc(err.message)}</div>`; return; }
-  const all = rankPlayers(computeLeaderboard(roomsInPeriod(d.rooms, d.eventsByRoom, 0, hr.leaderboardResetAt), d.eventsByRoom, d.players), 'points').filter((p) => p.games > 0);
-  const month = rankPlayers(computeLeaderboard(roomsInPeriod(d.rooms, d.eventsByRoom, PERIODS.month.since(), hr.leaderboardResetAt), d.eventsByRoom, d.players), 'points').filter((p) => p.games > 0);
+  const all = rankPlayers(computeLeaderboard(roomsInPeriod(d.rooms, d.eventsByRoom, 0, hr.leaderboardResetAt), d.eventsByRoom, d.players), 'points').filter((p) => p.games > 0 && !(hr.leaderboardHidden || []).includes(p.key));
+  const month = rankPlayers(computeLeaderboard(roomsInPeriod(d.rooms, d.eventsByRoom, PERIODS.month.since(), hr.leaderboardResetAt), d.eventsByRoom, d.players), 'points').filter((p) => p.games > 0 && !(hr.leaderboardHidden || []).includes(p.key));
   const rooms = [...d.rooms].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const active = rooms.filter((r) => ['active', 'lobby'].includes(r.status || 'active'));
   const u = esc(unit());

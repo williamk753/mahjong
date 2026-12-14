@@ -1,7 +1,7 @@
 // Run: node tests/stats.test.mjs
 import assert from 'node:assert/strict';
 import { winDeltas, kongDeltas } from '../js/scoring.js';
-import { computeLeaderboard, rankPlayers, tableGroups, tableBreakdown } from '../js/stats.js';
+import { computeLeaderboard, rankPlayers, tableGroups, tableBreakdown, visiblePlayers } from '../js/stats.js';
 
 const ev = (o) => ({ voided: false, createdAt: 1, ...o });
 const win = (winner, shooter, tai, selfDraw = false) =>
@@ -115,5 +115,17 @@ t('3-player games: no phantom player in the rankings, tables stay apart', () => 
   assert.equal(b.columns.length, 3);
   for (const r of b.rows) assert.equal(Object.values(r.nets).reduce((s, x) => s + x, 0), 0);
   assert.equal(b.columns.reduce((s, c) => s + c.total, 0), 0);
+});
+t('hidden players are left out of the ranking but their games still count for the others', () => {
+  const all = computeLeaderboard(rooms, events);
+  const shown = visiblePlayers(all, ['name:mei', 'name:nobody']);
+  assert.equal(shown.length, all.length - 1);
+  assert.ok(!shown.some((p) => p.key === 'name:mei'));
+  assert.equal(all.reduce((s, p) => s + p.points, 0), 0);                    // the zero-sum check is done on everyone
+  assert.equal(shown.find((p) => p.key === 'name:william').points, all.find((p) => p.key === 'name:william').points);   // nobody else's points change
+  assert.equal(visiblePlayers(all, []).length, all.length);
+  assert.equal(visiblePlayers(all).length, all.length);
+  const ranked = rankPlayers(shown, 'points');
+  for (const p of ranked) assert.equal(p.rank, 1 + ranked.filter((q) => q.points > p.points).length);   // ranks follow the points: hiding leaves no gap
 });
 console.log(`\n${n} tests passed`);

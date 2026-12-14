@@ -98,6 +98,9 @@ export const SORTS = {
   safest: { label: 'Safest (lowest shoot rate)', fn: (a, b) => a.shotRate - b.shotRate || b.hands - a.hands },
 };
 
+/** Leave out the players a super admin hid from the leaderboard (by player key). Their games still count for everyone else. */
+export const visiblePlayers = (list, hidden = []) => (hidden && hidden.length ? list.filter((p) => !hidden.includes(p.key)) : list);
+
 /** Sort and assign ranks (ties share a rank). */
 export function rankPlayers(list, sortKey = 'points') {
   const s = SORTS[sortKey] || SORTS.points;

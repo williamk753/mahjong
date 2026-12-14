@@ -14,7 +14,8 @@ export const invalidate = () => { cache = null; };
 let rosterCache = null;
 export async function getRoster(force = false) {
   if (!force && rosterCache) return rosterCache;
-  rosterCache = (await app.store.listPlayers()).sort((a, b) => a.name.localeCompare(b.name));
+  // players with no name are left out of the pick lists
+  rosterCache = (await app.store.listPlayers()).filter((p) => String(p.name || '').trim()).sort((a, b) => a.name.localeCompare(b.name));
   return rosterCache;
 }
 export const invalidateRoster = () => { rosterCache = null; invalidate(); };

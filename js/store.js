@@ -134,6 +134,7 @@ async function createFirebaseStore() {
       const s = await fs.getDocs(fs.collection(db, 'players'));
       return s.docs.map((d) => ({ id: d.id, ...d.data() }));
     },
+    async deletePlayer(id) { await fs.deleteDoc(fs.doc(db, 'players', id)); },
     async savePlayer(p) {
       const id = p.id || newId('p_');
       const { id: _, ...data } = p;
@@ -272,6 +273,7 @@ function createLocalStore() {
     },
     async updateRoomSettings(code, settings) { return this.updateRoom(code, { settings }); },
     async listPlayers() { return Object.entries(load().players).map(([id, p]) => ({ id, ...p })); },
+    async deletePlayer(id) { const db = load(); delete db.players[id]; save(db); notify(); },
     async savePlayer(p) {
       const db = load(); const id = p.id || newId('p_');
       const { id: _, ...data } = p;

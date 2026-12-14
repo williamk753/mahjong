@@ -5,7 +5,7 @@ import { prefs, unit } from './prefs.js';
 import { gameNumber } from './recap-core.js';
 import { app, getAll, invalidateRoster } from './data.js';
 import { playerForm } from './newgame.js';
-import { esc, sign, pct, avatar, sheet, closeSheet, toast, fmtDate } from './ui.js';
+import { esc, sign, pct, avatar, sheet, closeSheet, toast, fmtDate, confirmBox } from './ui.js';
 
 async function load(force) {
   const d = await getAll(force);
@@ -39,11 +39,12 @@ export async function renderPlayers($app) {
   const unlinked = x.stats.filter((p) => !p.id);
   $app.innerHTML = `
     <div class="pagehead row-between"><div><h1>👥 Player directory</h1><p class="muted">Manage the roster and view career statistics</p></div><button class="btn primary" data-add>＋ Add</button></div>
-    ${list.length ? list.map((p) => `<a class="pcardrow card" href="#/players/${esc(p.id)}">
+    ${list.length ? list.map((p) => (String(p.name || '').trim() ? `<a class="pcardrow card" href="#/players/${esc(p.id)}">
       <div class="row-between"><span class="pname">${avatar(p.name)}<span><b>${esc(p.name)}</b>${p.handle ? `<small>“${esc(p.handle)}”</small>` : ''}</span></span>
         <span class="lbpts"><b class="${p.points > 0 ? 'pos' : p.points < 0 ? 'neg' : ''}">${sign(p.points)}</b><small>career ${u}</small></span></div>
       <div class="stats compact"><span class="stat"><small>Games</small><b>${p.games}</b></span><span class="stat"><small>Wins (win%)</small><b>${p.wins} (${pct(p.winRate)})</b></span>
-        <span class="stat"><small>Self-draws</small><b>${p.selfDraws}</b></span><span class="stat"><small>Max Tai</small><b>${p.maxTai ? p.maxTai + ' Tai' : '–'}</b></span></div></a>`).join('')
+        <span class="stat"><small>Self-draws</small><b>${p.selfDraws}</b></span><span class="stat"><small>Max Tai</small><b>${p.maxTai ? p.maxTai + ' Tai' : '–'}</b></span></div></a>`
+      : `<div class="pcardrow card"><div class="row-between"><span class="pname">${avatar('?')}<span><b class="muted">(no name)</b><small>${p.games} game${p.games === 1 ? '' : 's'} played</small></span></span><button type="button" class="btn sm danger" data-rmblank="${esc(p.id)}">🗑 Remove</button></div></div>`)).join('')
       : '<div class="card center muted">No players yet. Add your group to start games faster.</div>'}
     ${unlinked.length ? `<section class="card"><h2>Players from older games</h2><p class="small muted">These names were typed directly into games. Add them to the directory to track them by profile.</p>
       ${unlinked.map((p) => `<div class="row-between unl"><span>${avatar(p.name, 'sm')} <b>${esc(p.name)}</b> <small class="muted">${p.games} games · ${sign(p.points)}</small></span><button class="btn sm" data-link="${esc(p.name)}">＋ Add</button></div>`).join('')}</section>` : ''}`;
@@ -51,6 +52,10 @@ export async function renderPlayers($app) {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.add !== undefined) return editSheet({}, () => renderPlayers($app));
     if (b.dataset.link) return editSheet({ name: b.dataset.link }, () => renderPlayers($app));
+    if (b.dataset.rmblank) {   // a player with no name: anyone can clear it away
+      if (!await confirmBox({ title: 'Remove this player with no name?', text: 'It is only an empty entry in the player list. Past games are not changed.', ok: 'Remove', danger: true })) return;
+      try { await app.store.deletePlayer(b.dataset.rmblank); invalidateRoster(); toast('Removed'); renderPlayers($app); } catch (err) { toast('Could not remove: ' + (err.code || err.message)); }
+    }
   };
 }
 
@@ -80,6 +85,13 @@ export async function renderProfile($app, id) {
         <span class="stat"><small>Shot</small><b>${p.shots} (${pct(p.shotRate)})</b></span><span class="stat"><small>Kongs</small><b>${p.kongs}</b></span><span class="stat"><small>#1 finishes</small><b>${p.tableWins}</b></span>
         <span class="stat"><small>Avg / game</small><b>${sign(p.avgPerTable)}</b></span><span class="stat"><small>Best game</small><b>${p.bestTable != null ? sign(p.bestTable) : '–'}</b></span><span class="stat"><small>Best hand</small><b>${p.bestWin ? '+' + p.bestWin : '–'}</b></span>
       </div></section>
-    <section class="card"><h2>Recent games</h2>${rows || '<p class="muted">No games yet.</p>'}</section>`;
-  $app.onclick = (e) => { if (e.target.closest('[data-edit]')) editSheet(pl, () => renderProfile($app, id)); };
+    <section class="card"><h2>Recent games</h2>${rows || '<p class="muted">No games yet.</p>'}</section>
+    ${app.admin ? '<button type="button" class="btn danger block" data-delplayer>🗑 Delete this player (admin)</button>' : ''}`;
+  $app.onclick = async (e) => {
+    if (e.target.closest('[data-edit]')) return editSheet(pl, () => renderProfile($app, id));
+    if (e.target.closest('[data-delplayer]')) {   // 👑 super admin only (also enforced by the database rules)
+      if (!await confirmBox({ title: `Delete ${esc(pl.name)}?`, text: 'This removes them from the player list. Their past games, points and rankings are kept and still show their name.', ok: 'Delete player', danger: true })) return;
+      try { await app.store.deletePlayer(id); invalidateRoster(); toast('Player deleted'); location.hash = '#/players'; } catch (err) { toast('Could not delete: ' + (err.code || err.message)); }
+    }
+  };
 }

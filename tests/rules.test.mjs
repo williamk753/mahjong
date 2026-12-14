@@ -70,4 +70,10 @@ t('dealer: a 3-player table rotates between 3 seats', () => {
   assert.equal(dealerState([], { playerCount: 3, resume: { dealer: 3, round: 0, streak: 0 } }).dealer, 0);   // seat 4 does not exist: ignored
   assert.equal(dealerState([win(3)], {}).dealer, 1);                                                          // 4 players as before: deal moves to the next seat
 });
+t('hidden leaderboard players: validated, de-duplicated and capped', () => {
+  assert.deepEqual(mergeRules({}).leaderboardHidden, []);
+  assert.deepEqual(mergeRules({ leaderboardHidden: ['id:a', 'id:a', 'name:bo', '', 7, null, 'x'.repeat(81)] }).leaderboardHidden, ['id:a', 'name:bo']);
+  assert.deepEqual(mergeRules({ leaderboardHidden: 'id:a' }).leaderboardHidden, []);
+  assert.equal(mergeRules({ leaderboardHidden: Array.from({ length: 150 }, (_, i) => 'id:' + i) }).leaderboardHidden.length, 100);
+});
 console.log(`\n${n} tests passed`);

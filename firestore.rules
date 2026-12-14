@@ -49,7 +49,9 @@ service cloud.firestore {
       allow write: if signedIn() && id == 'house'
         && request.resource.data.taiCap is int
         && request.resource.data.taiCap >= 1 && request.resource.data.taiCap <= 13
-        && request.resource.data.minTai is int;
+        && request.resource.data.minTai is int
+        // hiding players from the leaderboard is for a super admin; everyone else may save the rules only without changing that list
+        && (isAdmin() || request.resource.data.get('leaderboardHidden', []) == (resource == null ? [] : resource.data.get('leaderboardHidden', [])));
     }
 
     // Extra rule sets (Default = settings/house). Anyone can add, edit or delete; every phone is notified.
@@ -70,7 +72,8 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 30;
-      allow delete: if false;
+      // A player with no name is junk anyone can clear away; removing a named player is for a super admin (their past games keep the name).
+      allow delete: if isAdmin() || (signedIn() && resource.data.get('name', '').size() == 0);
     }
 
     // Games (a.k.a. rooms / tables).
